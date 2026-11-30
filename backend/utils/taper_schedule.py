@@ -26,6 +26,7 @@ Example:
     ...     print(f"Week {step.step_number}: {step.dose_mg}mg for {step.duration_days} days")
 """
 
+import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import Enum
@@ -120,6 +121,14 @@ def _check_days(days_per_step) -> None:
         raise ValueError("days_per_step must be a positive integer")
 
 
+def _check_finite(**doses) -> None:
+    """Reject NaN/inf doses: inf never decreases (the taper loops forever) and
+    NaN fails every comparison (silently empty schedule)."""
+    for name, value in doses.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number, got {value!r}")
+
+
 def generate_linear_taper(
     starting_dose_mg: float,
     target_dose_mg: float = 0.0,
@@ -144,6 +153,8 @@ def generate_linear_taper(
     Raises:
         ValueError: If doses or reduction are invalid.
     """
+    _check_finite(starting_dose_mg=starting_dose_mg, target_dose_mg=target_dose_mg,
+                  step_reduction_mg=step_reduction_mg)
     if starting_dose_mg <= 0:
         raise ValueError("Starting dose must be positive")
     if target_dose_mg < 0:
@@ -229,6 +240,8 @@ def generate_percentage_taper(
     Returns:
         TaperSchedule with percentage-based steps.
     """
+    _check_finite(starting_dose_mg=starting_dose_mg, target_dose_mg=target_dose_mg,
+                  min_dose_mg=min_dose_mg)
     if not 1 <= reduction_pct <= 50:
         raise ValueError("Reduction percentage must be between 1 and 50")
     _check_days(days_per_step)
@@ -310,6 +323,7 @@ def generate_custom_taper(
     if not dose_steps:
         raise ValueError("dose_steps must not be empty")
     for dose, days in dose_steps:
+        _check_finite(dose=dose)
         if not dose >= 0:
             raise ValueError(f"Dose must be non-negative, got {dose}")
         _check_days(days)
@@ -370,6 +384,8 @@ def estimate_taper_duration(
         # 0% never reduced the dose and looped forever.
         raise ValueError("Reduction percentage must be between 1 and 50")
     _check_days(days_per_step)
+    _check_finite(starting_dose_mg=starting_dose_mg, target_dose_mg=target_dose_mg,
+                  min_dose_mg=min_dose_mg)
     if target_dose_mg <= 0 and not min_dose_mg > 0:
         raise ValueError("min_dose_mg must be positive when tapering to 0")
 
