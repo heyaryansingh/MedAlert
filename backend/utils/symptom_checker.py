@@ -235,16 +235,12 @@ class SymptomChecker:
         for symptom in symptoms:
             symptom_lower = symptom.name.lower()
 
-            # Direct red flag check
-            if symptom_lower in self._red_flags:
-                flag_urgency = self._red_flags[symptom_lower]
-                red_flags.append(symptom.name)
-                max_urgency = min(max_urgency, flag_urgency, key=_URGENCY_ORDER.index)
-
-            # Partial match for red flags
+            # Exact or partial match; list each symptom once even if several
+            # flags match (or its name differs from symptom_lower by case).
             for flag, flag_urgency in self._red_flags.items():
-                if flag in symptom_lower and symptom_lower not in red_flags:
-                    red_flags.append(symptom.name)
+                if flag in symptom_lower:
+                    if symptom.name not in red_flags:
+                        red_flags.append(symptom.name)
                     max_urgency = min(max_urgency, flag_urgency, key=_URGENCY_ORDER.index)
 
         # Calculate base urgency score
@@ -267,7 +263,7 @@ class SymptomChecker:
         urgency_score = min(100, int(urgency_score))
 
         # Age adjustments
-        if patient_age:
+        if patient_age is not None:
             if patient_age < 2 or patient_age > 65:
                 urgency_score = min(100, int(urgency_score * 1.2))
 
