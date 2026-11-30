@@ -110,3 +110,17 @@ def test_every_n_hours_uses_fixed_interval():
         return [d.scheduled_time.strftime("%H:%M") for d in s]
     assert times(DoseFrequency.EVERY_8_HOURS) == ["07:00", "15:00", "23:00"]
     assert times(DoseFrequency.EVERY_12_HOURS) == ["07:00", "19:00"]
+
+
+def test_adherence_ignores_pending_future_doses():
+    from datetime import datetime
+    from backend.utils.medication_scheduler import ScheduledDose, calculate_adherence_rate
+    now = datetime(2026, 1, 2, 12, 0)
+    doses = [
+        ScheduledDose("x", datetime(2026, 1, 1, 8), "1", MealTiming.NO_RESTRICTION, taken=True),
+        ScheduledDose("x", datetime(2026, 1, 2, 8), "1", MealTiming.NO_RESTRICTION, taken=True),
+        ScheduledDose("x", datetime(2026, 1, 3, 8), "1", MealTiming.NO_RESTRICTION),
+    ]
+    stats = calculate_adherence_rate(doses, current_time=now)
+    assert (stats.total_scheduled, stats.missed_doses, stats.streak_current) == (2, 0, 2)
+    assert stats.adherence_rate == 1.0

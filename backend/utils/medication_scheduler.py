@@ -348,6 +348,7 @@ def get_interaction_recommendation(severity: str) -> str:
 def calculate_adherence_rate(
     doses: List[ScheduledDose],
     on_time_window_minutes: int = 60,
+    current_time: Optional[datetime] = None,
 ) -> AdherenceStats:
     """Calculate medication adherence statistics.
 
@@ -366,6 +367,12 @@ def calculate_adherence_rate(
         >>> stats = calculate_adherence_rate(doses)
         >>> print(f"Adherence: {stats.adherence_rate:.1%}")
     """
+    # An untaken dose that is not due yet is pending, not missed: counting it
+    # dragged adherence down and zeroed the current streak for any schedule
+    # that extends into the future.
+    now = current_time or datetime.now()
+    doses = [d for d in doses if d.taken or d.scheduled_time <= now]
+
     if not doses:
         return AdherenceStats(
             total_scheduled=0,
