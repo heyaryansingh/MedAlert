@@ -16,3 +16,9 @@ def test_critical_alerts_medical_by_priority():
 
 def test_negative_max_contacts_sends_none():
     assert _mgr().trigger_alert("critical", "x", max_contacts=-1) == []
+
+
+def test_negative_history_limit_returns_empty():
+    m = _mgr()
+    m.trigger_alert("critical", "x")
+    assert m.get_notification_history(limit=-1) == []

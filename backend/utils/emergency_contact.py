@@ -352,7 +352,7 @@ class EmergencyContactManager:
             history = [n for n in history if n.severity == severity]
 
         # Return most recent first
-        return sorted(history, key=lambda n: n.sent_at, reverse=True)[:limit]
+        return sorted(history, key=lambda n: n.sent_at, reverse=True)[:max(0, limit)]  # negative would slice from the end
 
 
 def check_vital_thresholds_and_alert(
