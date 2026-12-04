@@ -131,6 +131,8 @@ class SideEffectsTracker:
 
         for effect in self.effects:
             if effect.effect_id == effect_id:
+                if resolution_date < effect.onset_date:
+                    raise ValueError("resolution_date cannot be before the effect's onset_date")
                 effect.resolved = True
                 effect.duration_days = (resolution_date - effect.onset_date).days
                 break
