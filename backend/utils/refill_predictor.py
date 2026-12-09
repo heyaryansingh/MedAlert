@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 from enum import Enum
+import math
 import statistics
 
 
@@ -87,9 +88,12 @@ class RefillPredictor:
             )
             days_since_last_refill = (datetime.now() - supply.last_refill_date).days
 
-            # Weight historical pattern with current calculation
-            days_remaining = (days_remaining * 0.7) + \
-                           ((avg_refill_interval - days_since_last_refill) * 0.3)
+            # Weight historical pattern with current calculation, but history
+            # may only pull the date earlier: the pills on hand are a hard cap,
+            # and a later date would schedule the refill after the patient runs out.
+            blended = (days_remaining * 0.7) + \
+                      ((avg_refill_interval - days_since_last_refill) * 0.3)
+            days_remaining = min(days_remaining, blended)
 
         # Out of medication: refill is due now whatever adherence or history say
         if supply.current_quantity <= 0:
@@ -213,8 +217,12 @@ class RefillPredictor:
         # Estimate delivery fees
         individual_delivery_cost = len(near_term) * 5.99  # $5.99 per delivery
 
-        # Consolidated delivery cost (1-2 deliveries)
-        consolidated_deliveries = max(1, len(near_term) // bulk_discount_threshold)
+        if bulk_discount_threshold < 1:
+            raise ValueError("bulk_discount_threshold must be at least 1")
+        # One delivery per batch of up to `bulk_discount_threshold` meds; none
+        # when nothing is due (floor division under-counted, and max(1, ...)
+        # charged a phantom delivery that produced negative savings).
+        consolidated_deliveries = math.ceil(len(near_term) / bulk_discount_threshold)
         consolidated_cost = consolidated_deliveries * 5.99
 
         savings = individual_delivery_cost - consolidated_cost
