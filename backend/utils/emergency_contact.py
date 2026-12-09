@@ -151,8 +151,8 @@ class EmergencyContactManager:
             ... )
         """
         # Basic phone validation
-        cleaned_phone = "".join(c for c in phone if c.isdigit() or c == "+")
-        if len(cleaned_phone) < 10:
+        # Count digits only: "+" characters must not satisfy the length check
+        if sum(c.isdigit() for c in phone) < 10:
             raise ValueError(f"Invalid phone number: {phone}")
 
         contact = EmergencyContact(
