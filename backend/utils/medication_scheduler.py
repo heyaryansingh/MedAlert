@@ -367,6 +367,10 @@ def calculate_adherence_rate(
         >>> stats = calculate_adherence_rate(doses)
         >>> print(f"Adherence: {stats.adherence_rate:.1%}")
     """
+    # A negative window made every taken dose "late", even one taken exactly on time.
+    if on_time_window_minutes < 0:
+        raise ValueError("on_time_window_minutes must be >= 0")
+
     # An untaken dose that is not due yet is pending, not missed: counting it
     # dragged adherence down and zeroed the current streak for any schedule
     # that extends into the future.
