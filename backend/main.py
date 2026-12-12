@@ -70,7 +70,7 @@ except Exception as e:
     database = None
 
 # Collections
-if database:
+if database is not None:  # Motor databases raise on bool()
     patients_collection = database.patients
     doctors_collection = database.doctors
     vitals_collection = database.vitals

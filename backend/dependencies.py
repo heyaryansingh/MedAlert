@@ -6,7 +6,6 @@ through the Motor async driver.
 """
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from backend.main import database
 
 
 async def get_database() -> AsyncIOMotorDatabase:
@@ -24,4 +23,9 @@ async def get_database() -> AsyncIOMotorDatabase:
         async def get_items(db: AsyncIOMotorDatabase = Depends(get_database)):
             return await db.items.find().to_list(100)
     """
+    # Imported lazily: main imports the routers, which import this module, so a
+    # top-level ``from backend.main import database`` ran before main defined
+    # it and ``import backend.main`` (i.e. starting the app) crashed.
+    from backend.main import database
+
     return database
