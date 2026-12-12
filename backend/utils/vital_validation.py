@@ -198,6 +198,18 @@ def validate_vital_signs(
         "respiratory_rate": respiratory_rate,
     }
 
+    if (
+        blood_pressure_systolic is not None
+        and blood_pressure_diastolic is not None
+        and blood_pressure_diastolic >= blood_pressure_systolic
+    ):
+        # Same rule calculate_map enforces: almost always swapped fields.
+        raise ValueError(
+            f"Diastolic ({blood_pressure_diastolic}) must be below systolic ({blood_pressure_systolic})"
+        )
+    if oxygen_saturation is not None and oxygen_saturation > 100:
+        raise ValueError(f"oxygen_saturation cannot exceed 100%, got {oxygen_saturation}")
+
     critical_count = 0
     high_count = 0
 
@@ -211,6 +223,10 @@ def validate_vital_signs(
 
         if not math.isfinite(value):
             raise ValueError(f"{vital_name} must be a finite number")
+        # A zero/negative reading is a data-entry or sensor fault, not a
+        # "critically low" patient; alerting on it buries real criticals.
+        if value <= 0:
+            raise ValueError(f"{vital_name} must be positive, got {value}")
 
         status, message = _classify_vital(float(value), vital_range)
 
