@@ -80,6 +80,28 @@ QT_PROLONGING_DRUGS = {
     "omeprazole": TdPRiskCategory.CONDITIONAL_RISK,
 }
 
+# Common US brand names for the drugs above. The lookup advertises brand-name
+# support; without this, "Zofran" or "Celexa" silently scored as no QT risk.
+_BRAND_TO_GENERIC = {
+    "cordarone": "amiodarone", "pacerone": "amiodarone",
+    "betapace": "sotalol", "tikosyn": "dofetilide",
+    "celexa": "citalopram", "haldol": "haloperidol",
+    "dolophine": "methadone", "methadose": "methadone",
+    "zofran": "ondansetron", "zithromax": "azithromycin", "z-pak": "azithromycin",
+    "biaxin": "clarithromycin", "avelox": "moxifloxacin",
+    "lexapro": "escitalopram", "diflucan": "fluconazole",
+    "seroquel": "quetiapine", "risperdal": "risperidone",
+    "levaquin": "levofloxacin", "cipro": "ciprofloxacin",
+    "effexor": "venlafaxine", "elavil": "amitriptyline",
+    "flagyl": "metronidazole", "imodium": "loperamide", "prilosec": "omeprazole",
+}
+
+
+def _generic_name(drug_name: str) -> str:
+    key = drug_name.strip().lower()
+    return _BRAND_TO_GENERIC.get(key, key)
+
+
 # QTc thresholds in ms, sex-specific per standard clinical cutoffs.
 _QTC_THRESHOLDS = {
     "male": {"borderline": 431, "prolonged": 451, "severe": 500},
@@ -193,7 +215,7 @@ def get_drug_qt_risk(drug_name: str) -> TdPRiskCategory:
     Returns:
         TdPRiskCategory.NONE if the drug is not in the curated list.
     """
-    return QT_PROLONGING_DRUGS.get(drug_name.strip().lower(), TdPRiskCategory.NONE)
+    return QT_PROLONGING_DRUGS.get(_generic_name(drug_name), TdPRiskCategory.NONE)
 
 
 def assess_qt_risk(
@@ -229,7 +251,8 @@ def assess_qt_risk(
     unique_medications = []
     for med in medications:
         name = med.strip()
-        key = name.lower()
+        # Brand and generic of one drug is one exposure, not two.
+        key = _generic_name(name)
         if not key or key in seen:
             continue
         seen.add(key)

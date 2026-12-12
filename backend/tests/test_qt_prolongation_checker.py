@@ -199,3 +199,11 @@ def test_qtc_is_not_classified_when_it_is_unknown():
 
     assert result.qtc_ms is None
     assert result.qtc_classification is None
+
+
+def test_brand_names_map_to_generic_risk_and_dedup():
+    assert get_drug_qt_risk("Zofran") == TdPRiskCategory.KNOWN_RISK
+    assert get_drug_qt_risk(" Lexapro ") == TdPRiskCategory.POSSIBLE_RISK
+    result = assess_qt_risk(["Celexa", "citalopram"])
+    assert len(result.drug_risks) == 1
+    assert result.drug_risks[0].risk_category == TdPRiskCategory.KNOWN_RISK
