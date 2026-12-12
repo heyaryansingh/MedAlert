@@ -170,3 +170,42 @@ def decode_access_token(token: str) -> Optional[Dict]:
         return payload
     except JWTError:
         return None
+
+
+def subject_from_authorization(
+    authorization: Optional[str], required_role: str
+) -> Optional[str]:
+    """Return the user id from an ``Authorization: Bearer <jwt>`` header.
+
+    Args:
+        authorization: Raw header value, or None when the client sent none.
+        required_role: Role claim the token must carry ("patient"/"doctor").
+
+    Returns:
+        The token's ``sub`` claim, or None if no header was sent.
+
+    Raises:
+        PermissionError: The header is malformed, the token is forged or
+            expired, or it belongs to a different role (a patient token must
+            never unlock doctor routes).
+    """
+    if authorization is None:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise PermissionError("Authorization header must be 'Bearer <token>'")
+    payload = decode_access_token(token.strip())
+    if not payload or not payload.get("sub"):
+        raise PermissionError("Invalid or expired token")
+    if payload.get("role") != required_role:
+        raise PermissionError(f"Token is not valid for role '{required_role}'")
+    return str(payload["sub"])
+
+
+def demo_auth_allowed() -> bool:
+    """Whether requests without a token fall back to the demo account.
+
+    The bundled demo frontends send no Authorization header, so the fallback
+    stays on by default; set MEDALERT_REQUIRE_AUTH=1 in any real deployment.
+    """
+    return os.getenv("MEDALERT_REQUIRE_AUTH", "").strip().lower() not in ("1", "true", "yes")

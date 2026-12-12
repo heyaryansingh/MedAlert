@@ -20,7 +20,7 @@ Example:
     >>> app.include_router(router, tags=["doctor"])
 """
 
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Header
 from fastapi.responses import JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import List, Optional
@@ -33,20 +33,39 @@ from backend.models import (
 )
 from backend.dependencies import get_database
 from backend.utils.object_ids import parse_object_id
+from backend.utils.auth_security import demo_auth_allowed, subject_from_authorization
 from backend.ai.chatbot_logic import analyze_vitals_for_risk, analyze_image_for_wound, get_patient_risk_score # Import AI functions
 
 router = APIRouter()
 
-# Placeholder for authentication dependency
-# In a real app, this would validate a JWT token and return the current doctor's ID
-async def get_current_doctor_id():
+DEMO_DOCTOR_ID = "650d7f3e7b1f8c9d0e1f2a3c"
+
+
+async def get_current_doctor_id(authorization: Optional[str] = Header(None)) -> PyObjectId:
+    """Resolve the authenticated doctor's ID from the Bearer JWT.
+
+    Tokens from /doctor/login are verified (signature, expiry, role). A request
+    with no token falls back to the demo doctor only while demo auth is allowed
+    (MEDALERT_REQUIRE_AUTH unset); forged, expired or wrong-role tokens are
+    always rejected with 401.
     """
-    Placeholder for a dependency that returns the current authenticated doctor's ID.
-    For hackathon demo, we might mock this or use a simple header.
-    """
-    # For demo purposes, let's assume a doctor ID is passed in a header or is hardcoded
-    mock_doctor_id = "650d7f3e7b1f8c9d0e1f2a3c" # Example doctor ID
-    return PyObjectId(mock_doctor_id)
+    try:
+        subject = subject_from_authorization(authorization, "doctor")
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if subject is None:
+        if not demo_auth_allowed():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        subject = DEMO_DOCTOR_ID
+    return PyObjectId(parse_object_id(subject, "doctor_id"))
 
 @router.get("/doctor/get_patients", response_model=List[Patient])
 async def get_patients(

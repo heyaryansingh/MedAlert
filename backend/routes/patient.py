@@ -29,7 +29,7 @@ Example:
     ... )
 """
 
-from fastapi import APIRouter, HTTPException, status, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, status, Depends, Header, UploadFile, File
 from fastapi.responses import JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import List, Optional
@@ -41,21 +41,39 @@ from pydantic import BaseModel, Field
 from backend.models import Vital, ImageUpload, ChatMessage, Alert, PyObjectId, ConversationSummary, DoctorNote, Patient
 from backend.dependencies import get_database
 from backend.utils.object_ids import parse_object_id
+from backend.utils.auth_security import demo_auth_allowed, subject_from_authorization
 from backend.ai.chatbot_logic import get_chatbot_response, summarize_conversation_for_doctor # Placeholder for AI functions
 
 router = APIRouter()
 
-# Placeholder for authentication dependency
-# In a real app, this would validate a JWT token and return the current user's ID
-async def get_current_patient_id():
+DEMO_PATIENT_ID = "650d7f3e7b1f8c9d0e1f2a3b"
+
+
+async def get_current_patient_id(authorization: Optional[str] = Header(None)) -> PyObjectId:
+    """Resolve the authenticated patient's ID from the Bearer JWT.
+
+    Tokens from /patient/login are verified (signature, expiry, role). A request
+    with no token falls back to the demo patient only while demo auth is allowed
+    (MEDALERT_REQUIRE_AUTH unset); forged, expired or wrong-role tokens are
+    always rejected with 401.
     """
-    Placeholder for a dependency that returns the current authenticated patient's ID.
-    For hackathon demo, we might mock this or use a simple header.
-    """
-    # For demo purposes, let's assume a patient ID is passed in a header or is hardcoded
-    # In a real app, this would involve decoding a JWT token
-    mock_patient_id = "650d7f3e7b1f8c9d0e1f2a3b" # Example patient ID
-    return PyObjectId(mock_patient_id)
+    try:
+        subject = subject_from_authorization(authorization, "patient")
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if subject is None:
+        if not demo_auth_allowed():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        subject = DEMO_PATIENT_ID
+    return PyObjectId(parse_object_id(subject, "patient_id"))
 
 @router.post("/patient/log_vitals", response_model=Vital)
 async def log_vitals(
@@ -233,13 +251,25 @@ async def get_patient_chat_history():
 @router.post("/patient/generate_notes")
 async def generate_doctor_notes(
     request: ChatbotMessageRequest,
-    db: AsyncIOMotorClient = Depends(get_database)
+    db: AsyncIOMotorClient = Depends(get_database),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Generates AI notes for the doctor based on the patient's chat history.
     This is called when the patient clicks "Checkup Done".
+
+    The patient_id comes from the request body (the demo frontends send it
+    there), so an authenticated caller may only generate notes for itself:
+    otherwise anyone could summarize another patient's chats and push a note
+    and alert to their doctor.
     """
     patient_id = parse_object_id(request.patient_id, "patient_id")
+    caller = await get_current_patient_id(authorization)
+    if caller != patient_id and (authorization is not None or not demo_auth_allowed()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot generate notes for another patient",
+        )
     
     # Fetch all chat messages for the patient
     chat_history_cursor = db.chat_messages.find({"patient_id": patient_id}).sort("timestamp", 1)
