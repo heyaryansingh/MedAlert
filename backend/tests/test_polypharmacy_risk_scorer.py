@@ -114,3 +114,10 @@ def test_duplicate_entries_count_as_one_medication(scorer):
     assert result.medication_count == 2
     assert result.anticholinergic_burden_score == 3
     assert result.risk_level == RiskLevel.HIGH
+
+
+def test_brand_names_resolve_to_generic_burden_and_dedup(scorer):
+    result = scorer.score(_meds("Benadryl", "diphenhydramine", "Xanax"))
+    assert result.medication_count == 2
+    assert result.anticholinergic_burden_score == 3 + 2
+    assert result.high_burden_medications == ["diphenhydramine", "alprazolam"]

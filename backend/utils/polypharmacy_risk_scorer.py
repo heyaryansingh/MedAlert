@@ -66,6 +66,38 @@ _ANTICHOLINERGIC_BURDEN: Dict[str, int] = {
 
 _DEFAULT_BURDEN = 0
 
+# Common US brand names for the drugs above. Patients usually list what is on
+# the bottle, so without this "Benadryl" scored zero burden and was counted as
+# a separate medication from "diphenhydramine".
+_BRAND_TO_GENERIC: Dict[str, str] = {
+    "benadryl": "diphenhydramine",
+    "elavil": "amitriptyline",
+    "paxil": "paroxetine",
+    "ditropan": "oxybutynin",
+    "chlor-trimeton": "chlorpheniramine",
+    "atarax": "hydroxyzine",
+    "vistaril": "hydroxyzine",
+    "flexeril": "cyclobenzaprine",
+    "imodium": "loperamide",
+    "zantac": "ranitidine",
+    "coumadin": "warfarin",
+    "jantoven": "warfarin",
+    "lasix": "furosemide",
+    "glucophage": "metformin",
+    "prinivil": "lisinopril",
+    "zestril": "lisinopril",
+    "lipitor": "atorvastatin",
+    "synthroid": "levothyroxine",
+    "levoxyl": "levothyroxine",
+    "norvasc": "amlodipine",
+    "prilosec": "omeprazole",
+    "zoloft": "sertraline",
+    "desyrel": "trazodone",
+    "xanax": "alprazolam",
+    "ambien": "zolpidem",
+    "seroquel": "quetiapine",
+}
+
 
 @dataclass
 class MedicationEntry:
@@ -103,8 +135,9 @@ class PolypharmacyRiskScorer:
 
     @staticmethod
     def _normalize(generic_name: str) -> str:
-        """Canonical form of a drug name, used for both lookup and reporting."""
-        return generic_name.strip().lower()
+        """Canonical generic name (brand names resolved), used for lookup and reporting."""
+        name = generic_name.strip().lower()
+        return _BRAND_TO_GENERIC.get(name, name)
 
     def _lookup_burden(self, generic_name: str) -> int:
         return _ANTICHOLINERGIC_BURDEN.get(self._normalize(generic_name), _DEFAULT_BURDEN)
